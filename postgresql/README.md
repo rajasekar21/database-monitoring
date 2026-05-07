@@ -45,6 +45,9 @@ Open-source monitoring stack for PostgreSQL with streaming replication — no Pr
 
 ## Setup Order
 
+> **Bare metal deployments:** Complete Step 0 on all nodes before anything else.
+
+0. [Bare Metal Server Preparation](./setup/00-bare-metal.md) — storage, kernel, hugepages, ulimits, NTP, NIC bonding
 1. [repmgr — Replication Manager](./setup/01-repmgr.md)
 2. [Netdata — Real-time Dashboard](./setup/02-netdata.md)
 3. [check_postgres — Alert Checks](./setup/03-check-postgres.md)
@@ -79,7 +82,8 @@ Open-source monitoring stack for PostgreSQL with streaming replication — no Pr
 
 ## Prerequisites
 
+- Bare metal servers with dedicated disks for data, WAL, and archive (see [00-bare-metal.md](./setup/00-bare-metal.md))
+- Ubuntu 20.04 / 22.04 or RHEL 8 / 9
 - PostgreSQL 14+
 - Streaming replication already configured
-- OS: Debian/Ubuntu (adjust package names for RHEL/CentOS)
-- `sendmail` or `mailutils` for email notifications
+- `mailutils` (Ubuntu) or `s-nail` (RHEL) for email notifications
