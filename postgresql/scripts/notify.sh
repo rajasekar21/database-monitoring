@@ -14,6 +14,16 @@ EMAIL="dba@yourcompany.com"
 
 echo "[$TIMESTAMP] Node=$NODE_ID Event=$EVENT Success=$SUCCESS | $DETAILS" >> "$LOG_FILE"
 
+# Detect mail command (mailutils on Ubuntu, s-nail/mailx on RHEL)
+if command -v mail &>/dev/null; then
+    MAIL_CMD="mail"
+elif command -v mailx &>/dev/null; then
+    MAIL_CMD="mailx"
+else
+    echo "[WARN] No mail command found — email alert skipped" >> "$LOG_FILE"
+    exit 0
+fi
+
 # Alert only on critical events
 case "$EVENT" in
     primary_failure           | \
@@ -39,6 +49,6 @@ Log file:
   $LOG_FILE
 EOF
 )
-        echo "$BODY" | mail -s "$SUBJECT" "$EMAIL"
+        echo "$BODY" | $MAIL_CMD -s "$SUBJECT" "$EMAIL"
         ;;
 esac

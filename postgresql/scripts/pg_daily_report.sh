@@ -1,6 +1,7 @@
 #!/bin/bash
 # Daily PostgreSQL cluster health report
 # Cron: 0 8 * * * postgres /usr/local/bin/pg_daily_report.sh
+# Works on Ubuntu and RHEL — detects OS automatically
 
 REPORT="/tmp/pg_report_$(date +%F).txt"
 EMAIL="dba@yourcompany.com"
@@ -8,9 +9,28 @@ REPMGR_CONF="/etc/repmgr.conf"
 PG_USER="dba_monitor"
 REPMGR_USER="repmgr_readonly"
 
+# ── OS detection ──────────────────────────────────────────────────────────────
+if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    OS_ID="${ID}"
+else
+    OS_ID="unknown"
+fi
+
+# Detect mail command
+if command -v mail &>/dev/null; then
+    MAIL_CMD="mail"
+elif command -v mailx &>/dev/null; then
+    MAIL_CMD="mailx"
+else
+    MAIL_CMD=""
+fi
+
+# ── Build report ──────────────────────────────────────────────────────────────
 {
 echo "======================================================"
 echo " PostgreSQL Daily Health Report — $(date)"
+echo " OS: $OS_ID"
 echo "======================================================"
 
 echo -e "\n--- Cluster Status ---"
@@ -74,5 +94,11 @@ echo " End of Report"
 echo "======================================================"
 } > "$REPORT" 2>&1
 
-mail -s "PostgreSQL Daily Report — $(date +%F)" "$EMAIL" < "$REPORT"
+# Send report
+if [ -n "$MAIL_CMD" ]; then
+    $MAIL_CMD -s "PostgreSQL Daily Report — $(date +%F)" "$EMAIL" < "$REPORT"
+else
+    echo "[WARN] No mail command found — report saved to $REPORT only"
+fi
+
 rm -f "$REPORT"
