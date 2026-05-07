@@ -1,10 +1,11 @@
-# Replication Lag Monitoring
+# Replication Lag Monitoring — RHEL 8 / 9
 
-Covers SQL views, repmgr history queries, and pg_activity for streaming replication lag visibility.
+SQL views and queries are PostgreSQL-native — OS does not affect them.
+Run these on the primary node unless noted.
 
 ---
 
-## SQL Views (Run on Primary)
+## SQL Views Setup (Run Once on Primary)
 
 ### v_replication_status — Full Cluster Lag Snapshot
 
@@ -56,13 +57,7 @@ SELECT
 # Live lag — all standbys (run on primary)
 psql -U dba_monitor -c "SELECT standby_name, total_lag_pretty, apply_lag FROM v_replication_status;"
 
-# Sample output:
-#  standby_name  | total_lag_pretty | apply_lag
-# ---------------+------------------+--------------
-#  pg-standby01  | 0 bytes          | 00:00:00.001
-#  pg-standby02  | 2 MB             | 00:00:00.891
-
-# Standby health check (run on each standby)
+# Standby health (run on each standby)
 psql -U dba_monitor -c "SELECT * FROM v_standby_health;"
 ```
 
@@ -70,37 +65,28 @@ psql -U dba_monitor -c "SELECT * FROM v_standby_health;"
 
 ## repmgr Lag History
 
-repmgrd writes lag to `repmgr.monitoring_history` every `monitor_interval_secs` (default: 5s).
+repmgrd writes to `repmgr.monitoring_history` every `monitor_interval_secs` (default: 5s).
 
 ```sql
--- Last 1 hour lag per standby
-SELECT
-    n.node_name,
-    mh.recorded_at,
-    mh.replication_lag,
-    mh.apply_lag
+-- Last 1 hour
+SELECT n.node_name, mh.recorded_at, mh.replication_lag, mh.apply_lag
 FROM repmgr.monitoring_history mh
 JOIN repmgr.nodes n ON mh.standby_node_id = n.node_id
 WHERE mh.recorded_at > now() - interval '1 hour'
 ORDER BY mh.recorded_at DESC;
 
--- Max / avg lag last 24 hours per standby
-SELECT
-    n.node_name,
-    max(mh.replication_lag)  AS max_lag,
-    avg(mh.replication_lag)  AS avg_lag,
-    min(mh.replication_lag)  AS min_lag
+-- Max / avg last 24 hours
+SELECT n.node_name,
+    max(mh.replication_lag) AS max_lag,
+    avg(mh.replication_lag) AS avg_lag,
+    min(mh.replication_lag) AS min_lag
 FROM repmgr.monitoring_history mh
 JOIN repmgr.nodes n ON mh.standby_node_id = n.node_id
 WHERE mh.recorded_at > now() - interval '24 hours'
-GROUP BY n.node_name
-ORDER BY max_lag DESC;
+GROUP BY n.node_name ORDER BY max_lag DESC;
 
--- Detect lag spikes > 60 seconds
-SELECT
-    n.node_name,
-    mh.recorded_at,
-    mh.replication_lag
+-- Spikes > 60 seconds
+SELECT n.node_name, mh.recorded_at, mh.replication_lag
 FROM repmgr.monitoring_history mh
 JOIN repmgr.nodes n ON mh.standby_node_id = n.node_id
 WHERE mh.replication_lag > interval '60 seconds'
@@ -112,52 +98,30 @@ ORDER BY mh.recorded_at DESC;
 
 ## Replication Slot Monitoring
 
-Unconsumed slots retain WAL and can fill the disk.
-
 ```sql
--- Check all replication slots
-SELECT
-    slot_name,
-    plugin,
-    slot_type,
-    active,
-    pg_size_pretty(
-        pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)
-    ) AS retained_wal
-FROM pg_replication_slots
-ORDER BY retained_wal DESC;
+SELECT slot_name, plugin, slot_type, active,
+    pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained_wal
+FROM pg_replication_slots ORDER BY retained_wal DESC;
 
--- Alert: slots retaining > 1 GB
-SELECT slot_name, pg_size_pretty(
-    pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)
-) AS retained_wal
+-- Alert: > 1 GB retained
+SELECT slot_name, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained_wal
 FROM pg_replication_slots
 WHERE pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) > 1073741824;
 ```
 
 ---
 
-## pg_activity — Live Terminal Monitor
+## pg_activity — Live Monitor
 
 ```bash
-pip install pg_activity
-
+pip3 install pg_activity
 pg_activity -U dba_monitor -h localhost -p 5432
 ```
 
-Shows real-time: active queries, wait events, lock waits, idle connections — sorted by duration.
-
 ---
 
-## Netdata Lag Metrics
-
-After Netdata setup, navigate to:
+## Netdata
 
 ```
 http://<node>:19999 → PostgreSQL → Replication → Standby Delta
 ```
-
-Charts available:
-- **Standby Delta** — lag in bytes over time
-- **Replication Slot Files** — WAL retained per slot
-- **WAL Writes** — write rate on primary

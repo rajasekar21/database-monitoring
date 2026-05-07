@@ -1,0 +1,57 @@
+#!/bin/bash
+# Daily PostgreSQL cluster health report — RHEL 8 / 9
+# Cron: 0 8 * * * postgres /usr/local/bin/pg_daily_report.sh
+
+REPORT="/tmp/pg_report_$(date +%F).txt"
+EMAIL="dba@yourcompany.com"
+REPMGR_CONF="/etc/repmgr.conf"
+PG_USER="dba_monitor"
+REPMGR_USER="repmgr_readonly"
+
+{
+echo "======================================================"
+echo " PostgreSQL Daily Health Report — $(date) [RHEL]"
+echo "======================================================"
+
+echo -e "\n--- Cluster Status ---"
+repmgr -f "$REPMGR_CONF" cluster show
+
+echo -e "\n--- Replication Lag (Live) ---"
+psql -U "$PG_USER" -c "SELECT standby_name, total_lag_pretty, write_lag, flush_lag, apply_lag FROM v_replication_status;"
+
+echo -e "\n--- Standby Health ---"
+for HOST in 192.168.1.11 192.168.1.12; do
+    echo "  Node: $HOST"
+    psql -h "$HOST" -U "$PG_USER" -c "SELECT is_standby, replication_delay, lag_status FROM v_standby_health;"
+done
+
+echo -e "\n--- Max / Avg Lag Last 24h ---"
+psql -U "$REPMGR_USER" -d repmgr -c "
+SELECT n.node_name,
+    max(mh.replication_lag) AS max_lag,
+    avg(mh.replication_lag)::interval(0) AS avg_lag
+FROM repmgr.monitoring_history mh
+JOIN repmgr.nodes n ON mh.standby_node_id = n.node_id
+WHERE mh.recorded_at > now() - interval '24 hours'
+GROUP BY n.node_name ORDER BY max_lag DESC;"
+
+echo -e "\n--- Lag Spikes > 60s Last 24h ---"
+psql -U "$REPMGR_USER" -d repmgr -c "
+SELECT n.node_name, mh.recorded_at, mh.replication_lag
+FROM repmgr.monitoring_history mh
+JOIN repmgr.nodes n ON mh.standby_node_id = n.node_id
+WHERE mh.replication_lag > interval '60 seconds'
+  AND mh.recorded_at > now() - interval '24 hours'
+ORDER BY mh.recorded_at DESC LIMIT 20;"
+
+echo -e "\n--- Active Connections ---"
+psql -U "$PG_USER" -c "SELECT state, count(*) FROM pg_stat_activity GROUP BY state ORDER BY count DESC;"
+
+echo -e "\n--- Replication Slots ---"
+psql -U "$PG_USER" -c "SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained_wal FROM pg_replication_slots;"
+
+echo -e "\n======================================================"
+} > "$REPORT" 2>&1
+
+mail -s "PostgreSQL Daily Report — $(date +%F)" "$EMAIL" < "$REPORT"
+rm -f "$REPORT"

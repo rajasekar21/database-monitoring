@@ -1,8 +1,18 @@
 # PostgreSQL Monitoring
 
-Open-source monitoring stack for PostgreSQL with streaming replication — no Prometheus, no Grafana.
+Open-source monitoring stack for PostgreSQL with streaming replication on bare metal servers.
+No Prometheus. No Grafana. Full OS isolation.
 
-## Stack
+## Choose Your OS
+
+| OS | Directory | Status |
+|---|---|---|
+| [RHEL 8 / 9](./RHEL/README.md) | `postgresql/RHEL/` | Active |
+| [Ubuntu 20.04 / 22.04](./Ubuntu/README.md) | `postgresql/Ubuntu/` | Active |
+
+---
+
+## Stack (Both OS)
 
 | Tool | Role | Interface |
 |---|---|---|
@@ -43,47 +53,47 @@ Open-source monitoring stack for PostgreSQL with streaming replication — no Pr
 
 ---
 
-## Setup Order
+## Directory Structure
 
-> **Bare metal deployments:** Complete Step 0 on all nodes before anything else.
-
-0. [Bare Metal Server Preparation](./setup/00-bare-metal.md) — storage, kernel, hugepages, ulimits, NTP, NIC bonding
-1. [repmgr — Replication Manager](./setup/01-repmgr.md)
-2. [Netdata — Real-time Dashboard](./setup/02-netdata.md)
-3. [check_postgres — Alert Checks](./setup/03-check-postgres.md)
-
----
-
-## Monitoring Guides
-
-- [Lag Monitoring — SQL Views & Queries](./monitoring/lag-monitoring.md)
-- [RBAC — Role-Based Access Control](./monitoring/rbac.md)
-
----
-
-## Scripts
-
-| Script | Purpose |
-|---|---|
-| [notify.sh](./scripts/notify.sh) | repmgr event-driven email alerts |
-| [pg_daily_report.sh](./scripts/pg_daily_report.sh) | Daily cluster health report |
-| [lag_monitor_cron.sh](./scripts/lag_monitor_cron.sh) | Cron lag check runner |
-
-## Config Templates
-
-| File | Purpose |
-|---|---|
-| [repmgr-primary.conf](./config/repmgr-primary.conf) | repmgr config for primary node |
-| [repmgr-standby.conf](./config/repmgr-standby.conf) | repmgr config for standby nodes |
-| [netdata-postgres.conf](./config/netdata-postgres.conf) | Netdata PostgreSQL job |
-| [pg_hba_template.conf](./config/pg_hba_template.conf) | pg_hba access control template |
-
----
-
-## Prerequisites
-
-- Bare metal servers with dedicated disks for data, WAL, and archive (see [00-bare-metal.md](./setup/00-bare-metal.md))
-- Ubuntu 20.04 / 22.04 or RHEL 8 / 9
-- PostgreSQL 14+
-- Streaming replication already configured
-- `mailutils` (Ubuntu) or `s-nail` (RHEL) for email notifications
+```
+postgresql/
+├── README.md               ← this file
+├── RHEL/
+│   ├── README.md
+│   ├── setup/
+│   │   ├── 00-bare-metal.md    bare metal prep (RHEL-specific)
+│   │   ├── 01-repmgr.md        repmgr install & config
+│   │   ├── 02-netdata.md       Netdata + firewalld + SELinux
+│   │   └── 03-check-postgres.md alert checks (manual install)
+│   ├── monitoring/
+│   │   ├── lag-monitoring.md   SQL views + repmgr history queries
+│   │   └── rbac.md             roles, pg_hba, sudoers, .pgpass
+│   ├── scripts/
+│   │   ├── notify.sh
+│   │   ├── pg_daily_report.sh
+│   │   └── lag_monitor_cron.sh
+│   └── config/
+│       ├── repmgr-primary.conf
+│       ├── repmgr-standby.conf
+│       ├── netdata-postgres.conf
+│       └── pg_hba_template.conf
+└── Ubuntu/
+    ├── README.md
+    ├── setup/
+    │   ├── 00-bare-metal.md    bare metal prep (Ubuntu-specific)
+    │   ├── 01-repmgr.md        repmgr install & config
+    │   ├── 02-netdata.md       Netdata + ufw
+    │   └── 03-check-postgres.md alert checks (apt install)
+    ├── monitoring/
+    │   ├── lag-monitoring.md
+    │   └── rbac.md
+    ├── scripts/
+    │   ├── notify.sh
+    │   ├── pg_daily_report.sh
+    │   └── lag_monitor_cron.sh
+    └── config/
+        ├── repmgr-primary.conf
+        ├── repmgr-standby.conf
+        ├── netdata-postgres.conf
+        └── pg_hba_template.conf
+```
